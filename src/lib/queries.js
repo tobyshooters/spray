@@ -17,6 +17,17 @@ export const keys = {
   purchases: (userId) => ["purchases", userId],
 }
 
+// PostgREST caps a single response at 1000 rows, so page through everything.
+export async function fetchAll(build, pageSize = 1000) {
+  const rows = []
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await build().range(from, from + pageSize - 1)
+    if (error) throw error
+    rows.push(...(data || []))
+    if (!data || data.length < pageSize) return rows
+  }
+}
+
 export const borderQuery = {
   queryKey: keys.borders(),
   staleTime: Infinity,

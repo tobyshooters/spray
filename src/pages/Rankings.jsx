@@ -2,7 +2,7 @@ import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { useSearchParams } from "react-router-dom"
 import { supabase } from "../lib/supabase"
-import { keys, borderQuery } from "../lib/queries"
+import { keys, borderQuery, fetchAll } from "../lib/queries"
 import { computeClimberScores } from "../lib/points"
 import Header from "../components/Header"
 import Avatar from "../components/Avatar"
@@ -43,20 +43,19 @@ export default function Rankings() {
     enabled: !!wallId,
     staleTime: 60_000,
     queryFn: async () => {
-      let routeQuery = supabase.from("routes").select("id, grade")
-      if (wallId !== "all") {
-        routeQuery = routeQuery.eq("wall_id", wallId)
+      const routeQuery = () => {
+        let q = supabase.from("routes").select("id, grade").order("id")
+        if (wallId !== "all") q = q.eq("wall_id", wallId)
+        return q
       }
 
-      const [ascRes, routeRes, profRes] = await Promise.all([
-        supabase.from("ascents").select("climber_id, route_id, attempts"),
-        routeQuery,
-        supabase.from("profiles").select("id, display_name, avatar_url, border_id, border_id_2"),
+      const [allAscents, routes, profiles] = await Promise.all([
+        fetchAll(() => supabase.from("ascents").select("climber_id, route_id, attempts").order("id")),
+        fetchAll(routeQuery),
+        fetchAll(() => supabase.from("profiles").select("id, display_name, avatar_url, border_id, border_id_2").order("id")),
       ])
-      const routes   = routeRes.data || []
-      const profiles = profRes.data  || []
       const routeIds = new Set(routes.map((r) => r.id))
-      const ascents  = (ascRes.data || []).filter((a) => routeIds.has(a.route_id))
+      const ascents  = allAscents.filter((a) => routeIds.has(a.route_id))
 
       const profileMap = {}
       for (const p of profiles) {
@@ -83,19 +82,17 @@ export default function Rankings() {
     enabled: !!wallId,
     staleTime: 60_000,
     queryFn: async () => {
-      let routeQuery = supabase.from("routes").select("id, setter_id, grade")
-      if (wallId !== "all") {
-        routeQuery = routeQuery.eq("wall_id", wallId)
+      const routeQuery = () => {
+        let q = supabase.from("routes").select("id, setter_id, grade").order("id")
+        if (wallId !== "all") q = q.eq("wall_id", wallId)
+        return q
       }
 
-      const [ascRes, routeRes, profRes] = await Promise.all([
-        supabase.from("ascents").select("route_id"),
-        routeQuery,
-        supabase.from("profiles").select("id, display_name, avatar_url, border_id, border_id_2"),
+      const [ascents, routes, profiles] = await Promise.all([
+        fetchAll(() => supabase.from("ascents").select("route_id").order("id")),
+        fetchAll(routeQuery),
+        fetchAll(() => supabase.from("profiles").select("id, display_name, avatar_url, border_id, border_id_2").order("id")),
       ])
-      const ascents  = ascRes.data  || []
-      const routes   = routeRes.data || []
-      const profiles = profRes.data  || []
 
       const profileMap = {}
       for (const p of profiles) {
