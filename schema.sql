@@ -18,8 +18,13 @@ create table routes (
   volumes    text default 'any',
   campus      boolean default false,
   description text default '',
+  variation_of bigint references routes(id) on delete set null,
+  variation_source_name text,
   created_at  timestamptz default now()
 );
+
+create index routes_variation_of_idx on routes (variation_of)
+  where variation_of is not null;
 
 create table ascents (
   id              bigint generated always as identity primary key,

@@ -233,7 +233,8 @@ a.btn {
 
 .route-list li a {
   display: grid;
-  grid-template-columns: 4fr 1fr;
+  grid-template-columns: minmax(0, 1fr) auto;
+  overflow-wrap: anywhere;
   gap: 12px;
   align-items: baseline;
 }
@@ -386,4 +387,67 @@ a.btn {
 .border-option img {
   width: 100%;
   height: 100%;
+}
+
+.route-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.fork-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  font-size: 14px;
+}
+
+.fork-action:hover {
+  border-color: var(--fg);
+}
+
+.fork-heading a,
+.variation-origin a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.fork-heading h1 {
+  margin-bottom: 4px;
+}
+
+.fork-heading p,
+.variation-origin {
+  color: var(--gray);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.fork-name {
+  margin-top: 16px;
+}
+
+.route-name {
+  margin-top: 24px;
+}
+
+.variation-origin {
+  text-align: center;
+  margin-bottom: 12px;
+}
+
+.variation-label {
+  display: inline-flex;
+  align-items: center;
+  margin-inline-start: 8px;
+  color: var(--gray);
+}
+
+.variation-label svg {
+  width: 12px;
+  height: 12px;
 }

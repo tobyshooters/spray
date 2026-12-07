@@ -7,6 +7,7 @@ import { votedGrade } from "../lib/points"
 import { useAuth } from "../components/AuthContext"
 import WallCanvas from "../components/WallCanvas"
 import Header from "../components/Header"
+import ForkIcon from "../components/ForkIcon"
 
 const GRADES = ["V0", "V1", "V2", "V3", "V4inho", "V4", "V4ão", "V4asso"]
 
@@ -293,6 +294,13 @@ export default function RouteDetail() {
         </div>
         <button className="theme-toggle" onClick={() => nextId && navigate(`/routes/${nextId}`)} disabled={!nextId}>▶</button>
       </div>
+      {route.variation_source_name != null && (
+        <p className="variation-origin">
+          Variação de {route.variation_of == null
+            ? route.variation_source_name
+            : <Link to={`/routes/${route.variation_of}`}>{route.variation_source_name}</Link>}
+        </p>
+      )}
       <p style={{ marginTop: 4, marginBottom: 0, color: route.description ? "var(--fg)" : "var(--gray)" }}>
         {route.description || "Sem descrição."}
       </p>
@@ -324,10 +332,16 @@ export default function RouteDetail() {
         </>
       )}
 
-      {user && user.id === route.setter_id && (
-        <button onClick={() => navigate(`/routes/${id}/edit`)} style={{ marginTop: 12 }}>
-          editar via
-        </button>
+      {user && (
+        <div className="route-actions">
+          {user.id === route.setter_id && (
+            <button onClick={() => navigate(`/routes/${id}/edit`)}>editar via</button>
+          )}
+          <Link className="fork-action" to={`/routes/${id}/fork`}>
+            <ForkIcon />
+            criar variação
+          </Link>
+        </div>
       )}
 
       <h2 style={{ marginTop: 24 }}>
