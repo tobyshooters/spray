@@ -6,6 +6,7 @@ import { keys } from "../lib/queries"
 import { useAuth } from "../components/AuthContext"
 import WallCanvas from "../components/WallCanvas"
 import Header from "../components/Header"
+import ForkIcon from "../components/ForkIcon"
 
 const GRADES = ["V0", "V1", "V2", "V3", "V4inho", "V4", "V4ão", "V4asso"]
 
@@ -199,6 +200,11 @@ export default function WallView() {
                   <Link to={`/routes/${r.id}`}>
                     <span>
                       {r.name}
+                      {r.variation_source_name != null && (
+                        <span className="variation-label" role="img" aria-label="variação" title="variação">
+                          <ForkIcon />
+                        </span>
+                      )}
                       {favSet.has(r.id) && <span style={{ fontSize: 13, marginLeft: 4 }}>⭐</span>}
 
                       {r.profiles?.display_name && (

@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef } from "react"
-import { useParams, useNavigate, useLocation } from "react-router-dom"
+import { useState, useRef } from "react"
+import { useParams, useNavigate, useLocation, Link } from "react-router-dom"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { supabase } from "../lib/supabase"
 import { keys } from "../lib/queries"
@@ -8,63 +8,68 @@ import WallCanvas from "../components/WallCanvas"
 import Header from "../components/Header"
 
 const HOLD_TYPES = ["hand", "start", "finish", "feet"]
-const HOLD_TYPE_LABELS = { hand: "mão", start: "saída", finish: "top", feet: "pé" }
 
 const GRADES = ["V0", "V1", "V2", "V3", "V4inho", "V4", "V4ão", "V4asso"]
 
 
-export default function SetRoute() {
-  const { id }                    = useParams()
-  const { user }                  = useAuth()
-  const navigate                  = useNavigate()
-  const location                  = useLocation()
-  const queryClient               = useQueryClient()
-  const isEdit                    = location.pathname.startsWith("/routes/")
-  const [wallId, setWallId]       = useState(isEdit ? null : id)
-  const [holdsMap, setHoldsMap]    = useState({})
-  const [name, setName]           = useState("")
-  const [grade, setGrade]         = useState(null)
-  const [match, setMatch]         = useState(true)
-  const [volumes, setVolumes]     = useState("holds only")
-  const [campus, setCampus]       = useState(false)
-  const [description, setDescription] = useState("")
-  const [masked, setMasked]       = useState(false)
-
-  const { data: editRoute } = useQuery({
+export default function SetRoute({ isFork = false }) {
+  const { id } = useParams()
+  const { pathname } = useLocation()
+  const fromRoute = pathname.startsWith("/routes/")
+  const { data: source, isPending } = useQuery({
     queryKey: keys.route(id),
-    enabled: isEdit,
+    enabled: fromRoute,
     queryFn: async () => {
-      const { data } = await supabase
-        .from("routes")
-        .select("*")
-        .eq("id", id)
-        .single()
+      const { data, error } = await supabase.from("routes").select("*").eq("id", id).single()
+      if (error) throw error
       return data
     },
   })
 
-  useEffect(() => {
-    if (!editRoute) return
-    setWallId(editRoute.wall_id)
-    setName(editRoute.name)
-    setGrade(editRoute.grade)
-    setHoldsMap(editRoute.holds_map || {})
-    setMatch(editRoute.match ?? true)
-    setVolumes(editRoute.volumes || "any")
-    setCampus(editRoute.campus || false)
-    setDescription(editRoute.description || "")
-  }, [editRoute?.id])
+  if (fromRoute && !source) {
+    return (
+      <div className="page">
+        <Header back={{ to: "/walls", label: "muros" }} />
+        <p role="status">{isPending ? "loading..." : "não foi possível carregar a via."}</p>
+      </div>
+    )
+  }
 
-  const { data: hasProfile = true } = useQuery({
-    queryKey: keys.profile(user?.id),
-    enabled: !!user,
+  return (
+    <RouteEditor
+      key={pathname}
+      wallId={fromRoute ? source.wall_id : id}
+      source={fromRoute ? source : null}
+      isFork={isFork}
+    />
+  )
+}
+
+function RouteEditor({ wallId, source, isFork }) {
+  const { user } = useAuth()
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const isEdit = !!source && !isFork
+  const back = source ? { to: `/routes/${source.id}`, label: "via" } : { to: `/walls/${wallId}`, label: "muro" }
+  const [holdsMap, setHoldsMap] = useState(() => ({ ...source?.holds_map }))
+  const [name, setName] = useState(isEdit ? source.name : "")
+  const [grade, setGrade] = useState(source?.grade ?? null)
+  const [match, setMatch] = useState(source?.match ?? true)
+  const [volumes, setVolumes] = useState(source ? source.volumes || "any" : "holds only")
+  const [campus, setCampus] = useState(source?.campus ?? false)
+  const [description, setDescription] = useState(source?.description ?? "")
+  const [masked, setMasked] = useState(false)
+
+  const { data: hasProfile, isPending: profilePending } = useQuery({
+    queryKey: keys.profile(user.id),
+    select: (profile) => !!profile?.display_name,
     queryFn: async () => {
       const { data } = await supabase
         .from("profiles")
-        .select("display_name")
+        .select("display_name, avatar_url, border_id, border_id_2")
         .eq("id", user.id)
         .single()
-      return !!data?.display_name
+      return data
     },
   })
 
@@ -111,8 +116,9 @@ export default function SetRoute() {
       if (next) {
         setHoldsMap({ ...holdsMap, [holdId]: next })
       } else {
-        const { [holdId]: _, ...rest } = holdsMap
-        setHoldsMap(rest)
+        const updatedHolds = { ...holdsMap }
+        delete updatedHolds[holdId]
+        setHoldsMap(updatedHolds)
       }
     }
   }
@@ -125,29 +131,57 @@ export default function SetRoute() {
       }
 
       if (isEdit) {
-        return supabase.from("routes").update(fields).eq("id", id)
-      } else {
-        return supabase.from("routes").insert({ ...fields, wall_id: wallId, setter_id: user.id })
+        await supabase.from("routes").update(fields).eq("id", source.id).throwOnError()
+        return source.id
       }
+
+      const newRoute = { ...fields, wall_id: wallId, setter_id: user.id }
+      if (isFork) {
+        const { data } = await supabase.from("routes")
+          .insert({ ...newRoute, variation_of: source.id, variation_source_name: source.name })
+          .select("id")
+          .single()
+          .throwOnError()
+        return data.id
+      }
+
+      await supabase.from("routes").insert(newRoute).throwOnError()
+      return null
     },
-    onSuccess: ({ error }) => {
-      if (error) return
-      if (wallId) {
-        queryClient.invalidateQueries({ queryKey: keys.wallRoutes(String(wallId)) })
-      }
+    onSuccess: (routeId) => {
+      queryClient.invalidateQueries({ queryKey: keys.wallRoutes(String(wallId)) })
       if (isEdit) {
-        queryClient.invalidateQueries({ queryKey: keys.route(id) })
+        queryClient.invalidateQueries({ queryKey: keys.route(String(source.id)) })
       }
-      navigate(isEdit ? `/routes/${id}` : `/walls/${wallId}`)
+      navigate(routeId == null ? back.to : `/routes/${routeId}`)
     },
   })
 
   const imageUrl = wall?.image_url || ""
   const thumbUrl = wall?.image_thumb_url || ""
 
+  const nameField = (
+    <div className={isFork ? "field fork-name" : "field route-name"}>
+      <label htmlFor="route-name">nome da via</label>
+      <input
+        id="route-name"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+      />
+    </div>
+  )
+
   return (
     <div className="page">
-      <Header back={isEdit ? { to: `/routes/${id}`, label: "via" } : { to: `/walls/${wallId}`, label: "muro" }} />
+      <Header back={back} />
+
+      {isFork && (
+        <div className="fork-heading">
+          <h1>nova variação</h1>
+          <p>Baseada em <Link to={back.to}>{source.name}</Link></p>
+          {nameField}
+        </div>
+      )}
 
       {imageUrl && (
         <>
@@ -175,13 +209,7 @@ export default function SetRoute() {
         </>
       )}
 
-      <div className="field" style={{ marginTop: 24 }}>
-        <label>nome da via</label>
-        <input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-      </div>
+      {!isFork && nameField}
 
       <div className="field">
         <label>descrição (opcional)</label>
@@ -233,20 +261,24 @@ export default function SetRoute() {
         </label>
       </div>
 
-      {!hasProfile && (
+      {!profilePending && !hasProfile && (
         <p className="error">
           precisas definir o teu nome no <a href="/profile">perfil</a> antes de criar uma via.
         </p>
       )}
 
+      {saveMutation.isError && (
+        <p className="error" role="alert">não foi possível guardar a via. tenta novamente.</p>
+      )}
+
       <div className="actions">
         <button
           onClick={() => saveMutation.mutate()}
-          disabled={saveMutation.isPending || !name || selectedIds.length === 0 || !hasProfile}
+          disabled={saveMutation.isPending || !name.trim() || selectedIds.length === 0 || !hasProfile}
         >
-          {saveMutation.isPending ? "guardando..." : isEdit ? "atualizar via" : "guardar via"}
+          {saveMutation.isPending ? "guardando..." : isEdit ? "atualizar via" : isFork ? "guardar variação" : "guardar via"}
         </button>
-        <button onClick={() => navigate(isEdit ? `/routes/${id}` : `/walls/${wallId}`)}>
+        <button onClick={() => navigate(back.to)}>
           cancelar
         </button>
       </div>
