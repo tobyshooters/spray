@@ -17,6 +17,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: "autoUpdate",
+      injectRegister: null,
       manifest: {
         name: "V4ão",
         short_name: "V4ão",
