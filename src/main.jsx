@@ -2,8 +2,31 @@ import { StrictMode, lazy, Suspense } from "react"
 import { createRoot } from "react-dom/client"
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { registerSW } from "virtual:pwa-register"
 import { AuthProvider, useAuth } from "./components/AuthContext"
 import "./style.css"
+
+if ("serviceWorker" in navigator) {
+  const hadController = Boolean(navigator.serviceWorker.controller)
+  let refreshing = false
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadController || refreshing) return
+    refreshing = true
+    window.location.reload()
+  })
+}
+
+registerSW({
+  immediate: true,
+  onRegisteredSW(_swUrl, registration) {
+    if (!registration) return
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") {
+        registration.update()
+      }
+    })
+  },
+})
 
 const Login       = lazy(() => import("./pages/Login"))
 const Walls       = lazy(() => import("./pages/Walls"))
